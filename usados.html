@@ -197,6 +197,11 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       transition: transform 0.18s, box-shadow 0.18s;
       font-family: inherit;
     }
+    /* 27/11/2026: el auto que venía en el link (/usados?u=<id>) queda marcado,
+       para que el cliente vea cuál es cuando cierra las fotos. */
+    .model-card.resaltado {
+      border-color: var(--vw-blue); box-shadow: 0 0 0 3px rgba(0, 30, 80, 0.12);
+    }
     .model-card .card-link {
       display: block; text-decoration: none; color: inherit;
       cursor: pointer;
@@ -1206,7 +1211,7 @@ Sábados cerrado</div>
     const reservado = !!u.reservado;
     const datos = [u.anio, u.km != null ? Number(u.km).toLocaleString('es-AR') + ' km' : null, u.color ? cap(u.color) : null]
       .filter(Boolean).map((d) => '<span class="dato">' + esc(d) + '</span>').join('');
-    return '<article class="model-card usado-card">' +
+    return '<article class="model-card usado-card" data-u="' + esc(String(u.id)) + '">' +
       '<div class="foto-wrap">' +
         '<span class="badge-estado ' + (reservado ? 'reservado' : u.estado) + '">' + (reservado ? 'Reservado' : (recibir ? 'Próximo ingreso' : 'En el salón')) + '</span>' +
         '<div class="foto" onclick="abrirGaleria(' + i + ',0)">' +
@@ -1271,6 +1276,39 @@ Sábados cerrado</div>
     if (ev.key === 'ArrowLeft') moverGaleria(-1);
   });
 
+  // 27/11/2026 — Link directo a UN auto: /usados?u=<id>
+  // El vendedor lo manda por WhatsApp desde el Portal de Precios. El cliente
+  // tiene que caer en las fotos de ESE auto, que es lo que le prometieron, sin
+  // buscarlo en la lista. Si la unidad ya no está (se vendió, se despublicó),
+  // no se rompe nada: se avisa y queda la lista completa a la vista.
+  function autoDelLink() {
+    try { return String(new URLSearchParams(location.search).get('u') || '').trim(); }
+    catch (e) { return ''; }
+  }
+
+  function irAlAutoDelLink() {
+    var id = autoDelLink();
+    if (!id) return;
+    var i = -1;
+    for (var k = 0; k < USADOS.length; k++) if (String(USADOS[k].id) === id) { i = k; break; }
+    if (i < 0) {
+      var cont = document.getElementById('usados-lista');
+      var aviso = document.createElement('div');
+      aviso.className = 'empty-state';
+      aviso.style.cssText = 'margin-bottom:18px;text-align:left';
+      aviso.innerHTML = '<b>Esa unidad ya no está disponible.</b><br>Se vendió o salió de la lista. Estos son los usados que tenemos hoy.';
+      cont.parentNode.insertBefore(aviso, cont);
+      return;
+    }
+    var card = document.querySelector('.usado-card[data-u="' + id + '"]');
+    if (card) {
+      card.classList.add('resaltado');
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    // Y las fotos, que es a lo que vino.
+    setTimeout(function () { abrirGaleria(i, 0); }, 450);
+  }
+
   (async function cargar() {
     try {
       const r = await fetch(API_USADOS);
@@ -1283,6 +1321,7 @@ Sábados cerrado</div>
       return;
     }
     render();
+    irAlAutoDelLink();
   })();
 
 </script>
