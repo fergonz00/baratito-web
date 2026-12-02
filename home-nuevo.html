@@ -1573,12 +1573,25 @@ Sábados cerrado</div>
   // Devuelve filas tipo CSV: [modelo, lista, oferta, stock]. Primero la API
   // del portal (en vivo, incluye precio por color en "precio_desde");
   // si falla, el CSV publicado del Sheet de siempre.
+  // Golf GTI en dólares (3-12-2026): el precio sale del portal (portal_ofertas_usd),
+  // no fijo en el código. Si la API no lo trae, queda el texto de siempre.
+  function aplicarPreciosUsd(lista) {
+    if (!Array.isArray(lista)) return;
+    for (const u of lista) {
+      if (!u || !(Number(u.precio) > 0)) continue;
+      const n = String(u.modelo || '').toLowerCase();
+      const m = MODELS.find(x => x.preventa && n.includes(String(x.name || '').toLowerCase()));
+      if (m) m.precioTexto = 'US$ ' + Math.round(Number(u.precio)).toLocaleString('es-AR');
+    }
+  }
+
   async function fetchFilasOfertas() {
     try {
       const res = await fetch(API_OFERTAS_URL);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       if (!data.ok || !Array.isArray(data.modelos)) throw new Error('respuesta inválida');
+      aplicarPreciosUsd(data.modelos_usd);
       const filas = [['modelo', 'lista', 'oferta', 'stock']];
       for (const m of data.modelos) {
         filas.push([
