@@ -1842,7 +1842,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           grupo = 'FM';
           (f[13] || '').split('|').forEach(x => { const t = x.trim(); if (t) modelosFM.add(t); });
         }
-        const excl = modelos === 'FINANCIA_MAS' ? [] : (f[13] || '').split('|').map(x => x.trim()).filter(Boolean);
+        // Cada fila (plazo) con su propia lista, también Financia Más: VWFS habilita
+        // modelos distintos por plazo (78-26: Tera Trend solo a 36m).
+        const excl = (f[13] || '').split('|').map(x => x.trim()).filter(Boolean);
         lista.push({ nombre: (f[1] || '').trim(), grupo, plazo, tna: isNaN(tna) ? null : tna, max, uva,
                      exclusiva: excl.length ? excl : null });
       }

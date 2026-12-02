@@ -1382,6 +1382,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   function enLista(lista, nombres) {
     return nombres.some(n => n && lista.some(m => n.includes(m) || m.includes(n)));
   }
+  // Deja solo los plazos cuya lista propia incluye la versión (VWFS puede habilitar
+  // modelos distintos por plazo dentro de una campaña). null si no queda ninguno.
+  function plazosDe(camp, nombreVersion) {
+    const out = {};
+    for (const [p, d] of Object.entries(camp.plazos)) {
+      if (!d.lista || enLista(d.lista, [nombreVersion])) out[p] = d;
+    }
+    return Object.keys(out).length ? { ...camp, plazos: out } : null;
+  }
   const CRM_LEAD_URL = 'https://tito-crm.vercel.app/api/lead-externo';
   const WA_FALLBACK = '5491137573604';
 
@@ -1595,7 +1604,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
         if (!campanas[nombre]) campanas[nombre] = { grupo, plazos: {}, lista: listaExclusiva(modelos, modelosAplicables) };
         const tnaVal = parseFloat((f[4] || '0').replace(',', '.')) || 0;
-        campanas[nombre].plazos[plazo] = { cp: cpVal, q: qVal / 100, max: maxVal, uva: esUva, tna: tnaVal };
+        const listaPlazo = modelosAplicables ? modelosAplicables.split('|').map(x => x.trim()).filter(Boolean) : null;
+        campanas[nombre].plazos[plazo] = { cp: cpVal, q: qVal / 100, max: maxVal, uva: esUva, tna: tnaVal,
+                                           lista: listaPlazo && listaPlazo.length ? listaPlazo : null };
       }
 
       CAMPANAS_CARGADAS = campanas;
@@ -1685,17 +1696,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
     const disponibles = {};
     for (const [nombre, camp] of Object.entries(CAMPANAS_CARGADAS)) {
-      if (camp.lista) {
-        if (enLista(camp.lista, [dataModelo])) disponibles[nombre] = camp;
-        continue;
-      }
-      if (camp.grupo === 'AMAROK' && esAmarok) disponibles[nombre] = camp;
-      else if (camp.grupo === 'AMAROK' && !esAmarok) continue;
-      else if (!esAmarok) {
-        if (camp.grupo === 'TODOS') disponibles[nombre] = camp;
-        else if (camp.grupo === 'FM' && esFM) disponibles[nombre] = camp;
-        else if (camp.grupo === 'BASICO') disponibles[nombre] = camp;
-      }
+      let ok = false;
+      if (camp.lista) ok = enLista(camp.lista, [dataModelo]);
+      else if (camp.grupo === 'AMAROK') ok = esAmarok;
+      else if (!esAmarok) ok = camp.grupo === 'TODOS' || camp.grupo === 'BASICO' || (camp.grupo === 'FM' && esFM);
+      if (!ok) continue;
+      const c = plazosDe(camp, dataModelo);
+      if (c) disponibles[nombre] = c;
     }
     sim.campanasDisponibles = disponibles;
 
@@ -2155,10 +2162,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     let sinQ = null, conQ = null, respaldo = null;
     for (const [nombre, camp] of Object.entries(CAMPANAS_CARGADAS)) {
       if (!aplicaCampana(version, camp)) continue;
-      for (const plazoStr of Object.keys(camp.plazos)) {
+      const campV = plazosDe(camp, version.nombreSheet);
+      if (!campV) continue;
+      for (const plazoStr of Object.keys(campV.plazos)) {
         const plazo = Number(plazoStr);
-        const datos = camp.plazos[plazo];
-        const cand = { nombre, camp, plazo, ...entregaDe(contado, datos) };
+        const datos = campV.plazos[plazo];
+        const cand = { nombre, camp: campV, plazo, ...entregaDe(contado, datos) };
         if (!respaldo || cand.entrega < respaldo.entrega) respaldo = cand;
         if (!campanaUsable(nombre)) continue;
         if (!datos.q) {
